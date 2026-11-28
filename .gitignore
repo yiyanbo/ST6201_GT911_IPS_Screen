@@ -6,7 +6,8 @@
 
 # --- 构建产物 ---
 build/
-sdkconfig
+# sdkconfig 入库：云端 CI 需精确复现 ESP32-S3 目标 + 全部硬件调优（PSRAM/NimBLE/分区）
+# sdkconfig.defaults 缺 CONFIG_IDF_TARGET，仅靠它云端会误编成 ESP32
 sdkconfig.old
 sdkconfig.bak.*
 *.bin
