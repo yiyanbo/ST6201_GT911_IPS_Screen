@@ -1,0 +1,23 @@
+﻿# 分区表 v2 —— 双 OTA + assets 布局（依据设计包 06§5.1，2026-11-19 P0 切换）
+#
+# ★对 06§5.1 的一处修正（实施时发现的设计错误）：
+#   设计稿 ota_0 偏移 0x1C000 —— ESP32-S3 MMU 页映射要求 app 分区 64KB 对齐，
+#   0x1C000 无法通过 gen_esp32part 校验。修正为 ota_0@0x10000 / ota_1@0x310000，
+#   NVS 挪到 0x610000（大小仍为设计的 64KB）。assets 冻结起点 0x625000 不变。
+#   06§5.1 未列 phy_init：本表把 4KB phy 放回 0x620000（原 align_pad 尾部），
+#   否则 PHY 校准数据每次烧录都会回默认值。
+#
+# 与旧表（factory 4MB）的关键差异：
+#   - factory 取消，改 ota_0/ota_1 双 3MB + otadata（OTA 升级的前提布局）
+#   - nvs 挪址 —— ★首次烧本表会清空 NVS（WiFi 凭证等需在设置页重输一次）
+#
+# 校验：0x625000 + 0x9DB000 = 0x1000000（16MB 无越界）
+#
+# Name,     Type, SubType,  Offset,   Size,      Flags
+otadata,    data, ota,      0xA000,   0x2000,
+ota_0,      app,  ota_0,    0x10000,  0x300000,
+ota_1,      app,  ota_1,    0x310000, 0x300000,
+nvs,        data, nvs,      0x610000, 0x10000,
+phy_init,   data, phy,      0x620000, 0x1000,
+align_pad,  data, 0x40,     0x621000, 0x4000,
+assets,     data, 0x41,     0x625000, 0x9DB000,

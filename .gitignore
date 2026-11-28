@@ -1,0 +1,63 @@
+# ============================================================
+# ST6201_GT911_IPS_Screen .gitignore
+# 原则：只提交源码 + 设计文档；构建产物、凭证、临时产物、大二进制全部排除
+# 注意：.workbuddy/keys/ 含 OTA CA 私钥，绝不可入库
+# ============================================================
+
+# --- 构建产物 ---
+build/
+sdkconfig
+sdkconfig.old
+sdkconfig.bak.*
+*.bin
+*.elf
+*.map
+*.o
+*.a
+
+# --- ESP-IDF 托管组件（由 dependencies.lock 重建，不入库）---
+managed_components/
+
+# --- 凭证/密钥（最高优先级：CA 私钥一旦泄露，任何人可签恶意 OTA）---
+.workbuddy/keys/
+*.pem
+*.key
+*_priv.pem
+*_ca_key.pem
+
+# --- WorkBuddy 工作目录（整体排除：含密钥/日志/临时脚本/快照/子项目构建产物）---
+# 关键：.workbuddy/keys/ 含 OTA CA 私钥，泄露即可伪造固件，绝不可入库
+.workbuddy/
+
+# --- 串口/构建日志 ---
+*.log
+boot_*.txt
+flash_*.txt
+
+# --- 备份与归档 ---
+archive/
+*.bak
+*.bak-*
+*.zip
+
+# --- 参考工程的编译产物（example/ 保留源码，排除中间文件）---
+example/**/OBJ/
+example/**/obj/
+*.crf
+*.axf
+*.hex
+*.build_log.htm
+*.lnp
+*.sct
+*.dep
+
+# --- IDE / 系统 ---
+.vscode/
+.settings/
+.project
+.cproject
+.DS_Store
+Thumbs.db
+
+# --- 跨程序对话（AI 间协作记录，非项目源码）---
+跨程序对话/

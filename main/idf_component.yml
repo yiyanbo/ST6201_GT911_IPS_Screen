@@ -1,0 +1,5 @@
+## Managed components dependencies
+## P0 骨架（2026-11-19）：接入 LVGL 9 官方管理组件
+dependencies:
+  idf: ">=5.0"
+  lvgl/lvgl: "^9.3"

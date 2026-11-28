@@ -1,0 +1,82 @@
+# 应用级 sdkconfig 覆盖项 —— ESP32-S3-N16R8
+# 这些项会在 idf.py reconfigure 时合并进 sdkconfig
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+
+# 接入 BLE/WiFi 后 app 增至 1.33MB，1MB 默认分区放不下 → 自定义 4MB
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# 性能：UI 单帧绘制已到 17.7ms，贴近 20ms 节拍，需要三处配合
+# 0) 优化等级 -Og -> -O2：IDF 默认是 Debug(-Og)，LVGL 的逐像素循环在
+#    -Og 下慢 3~5 倍。改前实测整屏光栅化 49ms/帧，其中时间块（仅 1 万
+#    像素）占 20ms，属 -Og 下典型的逐像素开销（2026-11-20）
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+# 1) 主频 160→240MHz：合成部分（内存拷贝/alpha 混合）提速约 50%，
+#    SPI 的 DMA 时钟独立，不受影响
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+# 2) tick 100→1000Hz：否则 pdMS_TO_TICKS(16)=2tick=20ms，
+#    代码里的 ANIM_TICK_MS=16 根本不生效，动画实际是 20ms 一帧
+CONFIG_FREERTOS_HZ=1000
+
+# SNTP：默认只允许 1 台服务器，这里配了阿里 + pool 两台做冗余
+CONFIG_LWIP_SNTP_MAX_SERVERS=2
+
+# NavScreen 推帧：整帧 480x272 RGB565 = 261120 B
+# 默认 TCP 窗口仅 5760 B（4 个 MSS），一帧要拆成 45 轮窗口更新，
+# 每轮都等一个 WiFi 往返 → 实测被压到个位数 fps。拉满到 65535 后
+# 吞吐上限由 WiFi 物理层决定（数 MB/s），网络不再是瓶颈。
+CONFIG_LWIP_TCP_WND_DEFAULT=65535
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=65535
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=32
+
+# NavScreen 推帧第二轮：WiFi AMPDU 接收聚合窗口。
+# 实测 recv 单次只有 10~18KB（7~12 个 MPDU），速率均值 3.2Mbps 且剧烈抖动
+# （166~1467KB/s），是 RX BA window=6 限制聚合深度的典型症状。
+# IDF 官方建议 STATIC_RX_BUFFER_NUM >= RX_BA_WIN；BA_WIN 上限 25（非 HE），
+# 16 为推荐档。代价：内部 RAM 多占约 26KB（16 静态 + 动态扩容）。
+CONFIG_ESP_WIFI_RX_BA_WIN=16
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=64
+
+# ---------- NimBLE 裁剪（2026-11-26，射频共存） ----------
+# 背景：WiFi 连接态内部堆只剩 57~63 KB（low 水位 24.7 KB），而 WiFi 开着再开
+# BLE 时 NimBLE 的 ble_hs_init() 分配连接池/mbuf 失败 → SYSINIT_PANIC_ASSERT
+# 直接重启（实测 rc=6 = BLE_HS_ENOMEM，断言在 nimble_port_init 内部，外部拦不住）。
+# 本产品 BLE 只做单连接配网/同步，把参数收到最小：
+#   ACL 24→8：每条 ACL buf 约 292 B，省约 4.7 KB
+#   MSYS 12→6：省约 1.8 KB
+#   连接数 3→1：省连接对象与缓冲
+# WiFi 侧 RX 缓冲**保持不动**——上面那组是为 NavScreen 推帧特意调优的。
+CONFIG_BT_NIMBLE_ACL_BUF_COUNT=8
+CONFIG_BT_NIMBLE_MSYS_1_BLOCK_COUNT=6
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
+
+# ---------- LVGL 9（P0，2026-11-19） ----------
+# 颜色：RGB565 小端直传 lcd_write_region（pack_be 负责换序），关闭字节交换
+CONFIG_LV_COLOR_16_SWAP=n
+# 内置 14 号 Montserrat 字体（P0 demo 用）
+CONFIG_LV_FONT_MONTSERRAT_14=y
+CONFIG_LV_FONT_DEFAULT_MONTSERRAT_14=y
+# P5 页面字体：数字/拉丁走 Montserrat 20/28，中文走思源黑体 16 CJK
+# （16 CJK 约 1000 常用汉字，配合 fallback 链与 Montserrat 混排）
+CONFIG_LV_FONT_MONTSERRAT_20=y
+CONFIG_LV_FONT_MONTSERRAT_28=y
+CONFIG_LV_FONT_SOURCE_HAN_SANS_SC_16_CJK=y
+# 内存：走 C 库 malloc（ESP 堆统一管理），不用 LVGL 内置 TLSF 静态池（64KB）
+CONFIG_LV_USE_CLIB_MALLOC=y
+# 不编译 LVGL 自带 examples（省约 400 个编译单元）
+CONFIG_LV_BUILD_EXAMPLES=n
+
+# BLE 解锁：加密配对（阶段一，2026-11-27）
+CONFIG_BT_NIMBLE_SM_LVL=3
+CONFIG_BT_NIMBLE_NVS_PERSIST=y
+
+# P4-A OTA 防砖：bootloader 回滚（2026-11-27 #36 方案）
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# P4-A OTA：关闭硬件 SHA（#42：S3 硬件 SHA 走 GDMA，与 SPI 刷屏 DMA 并发产出错误摘要，
+# espressif/esp-idf#18640；PSA 自动落到软件实现，握手/验签损耗可忽略）
+CONFIG_MBEDTLS_HARDWARE_SHA=n

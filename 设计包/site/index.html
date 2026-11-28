@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>智能联网电动车仪表盘 · 系统设计文档</title>
+<meta name="description" content="智能联网电动车仪表盘设计包：10 册设计文档、49 行指标、27 条风险与 35 条测试用例。">
+<meta name="theme-color" content="#ffffff">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%231a5fd0%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-size=%2714%27 font-family=%27sans-serif%27 font-weight=%27700%27 fill=%27%23fff%27 text-anchor=%27middle%27%3EEV%3C/text%3E%3C/svg%3E">
+<script>try{var k='dash-design-doc-theme',t=localStorage.getItem(k)||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}</script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<div class="progress" id="progress"></div>
+<div class="scrim" id="scrim"></div>
+
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" type="button" aria-label="打开目录" aria-expanded="false" aria-controls="sidebar">
+    <svg viewBox="0 0 24 24"><path d="M3.5 6.5h17M3.5 12h17M3.5 17.5h17"/></svg>
+  </button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">EV</span>
+    <span class="brand-text">智能联网电动车仪表盘<small>设计包 · 10 册</small></span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="topbar-actions">
+    <a class="icon-btn" href="index.html" title="主页" aria-label="主页">
+      <svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>
+    </a>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="切换主题">
+      <svg viewBox="0 0 24 24"><path d="M20.5 14.3A8.5 8.5 0 1 1 9.7 3.5a7 7 0 0 0 10.8 10.8Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="文档导航">
+    <div class="nav-group">
+      <p class="nav-label">总览</p>
+      <ul class="nav-list">
+        <li><a class="nav-link is-active" href="index.html" aria-current="page"><span class="num">§</span><span class="txt">主页 · 概览与疑点</span></a></li>
+      </ul>
+    </div>
+    <div class="nav-group">
+      <p class="nav-label">设计分册</p>
+      <ul class="nav-list">
+        <li><a class="nav-link" href="00.html"><span class="num">00</span><span class="txt">系统设计说明书</span></a></li>
+        <li><a class="nav-link" href="01.html"><span class="num">01</span><span class="txt">需求与指标基线</span></a></li>
+        <li><a class="nav-link" href="02.html"><span class="num">02</span><span class="txt">选型与 BOM</span></a></li>
+        <li><a class="nav-link" href="03.html"><span class="num">03</span><span class="txt">显示链路设计</span></a></li>
+        <li><a class="nav-link" href="04.html"><span class="num">04</span><span class="txt">姿态与倾倒检测</span></a></li>
+        <li><a class="nav-link" href="05.html"><span class="num">05</span><span class="txt">定位与防丢</span></a></li>
+        <li><a class="nav-link" href="06.html"><span class="num">06</span><span class="txt">软件架构与接口</span></a></li>
+        <li><a class="nav-link" href="07.html"><span class="num">07</span><span class="txt">硬件设计</span></a></li>
+        <li><a class="nav-link" href="08.html"><span class="num">08</span><span class="txt">测试与理论性能核算</span></a></li>
+        <li><a class="nav-link" href="09.html"><span class="num">09</span><span class="txt">面试深挖问答</span></a></li>
+      </ul>
+    </div>
+    <div class="nav-group">
+      <p class="nav-label">快捷</p>
+      <ul class="nav-list">
+        <li><a class="nav-link" href="index.html#gaps"><span class="num">!</span><span class="txt">错误与疑点汇总</span></a></li>
+        <li><a class="nav-link" href="index.html#gaps-risk"><span class="num">27</span><span class="txt">未闭环风险清单</span></a></li>
+        <li><a class="nav-link" href="index.html#readme"><span class="num">≡</span><span class="txt">README 原文</span></a></li>
+      </ul>
+    </div>
+  </aside>
+  <main class="main" id="main">
+    <section class="hero">
+      <span class="hero-eyebrow">设计包 · 11 个页面 · 只做设计不含可编译代码</span>
+      <h1>智能联网电动车仪表盘<br>系统设计文档</h1>
+      <p class="hero-sub">用一颗 ESP32-S3-N16R8 驱动 4.3 英寸 480×272 的 4 线 SPI 屏（ST6201 + GT911），在一块 60×80 mm 的 4 层板上，把「显示刷新、姿态倾倒、定位防丢、实时系统」四件事做成能装到电动两轮车车把上的联网仪表盘。整机 BOM ¥115.9，12 V 侧平均电流 93.5 mA。</p>
+      <p class="hero-note">它把简历上四段职责展开成可复算、可测试、可被追问的完整设计。这不是「全部达标」的宣传材料：命令开销、打样 BOM、TE 接线、首屏余量四处都明写未达成。</p>
+      <div class="stats">
+        <div class="stat"><b>10</b><span>设计分册</span></div>
+        <div class="stat"><b>71,050</b><span>汉字</span></div>
+        <div class="stat"><b>49</b><span>行验收指标</span></div>
+        <div class="stat is-warn"><b>27</b><span>未闭环风险</span></div>
+        <div class="stat"><b>35</b><span>条测试用例</span></div>
+        <div class="stat"><b>¥115.9</b><span>整机 BOM</span></div>
+      </div>
+    </section>
+
+    <section class="md">
+      <h2 id="overview">概览</h2>
+      <p>四个子系统与简历四段职责一一对应，每段职责都有一个主责分册承接它的全部推导。点卡片进对应分册。</p>
+      <div class="domain-grid">
+        <a class="domain-card" href="03.html">
+          <div class="dc-top"><span class="dc-tag">03</span><span class="dc-arrow">→</span></div>
+          <h4>显示与触摸</h4>
+          <p>261,120 B 整帧 · 52.2 / 26.1 ms 双档 · 脏区 7.68 / 3.84 ms · 零撕裂相位判据 · GT911 中断上报</p>
+        </a>
+        <a class="domain-card" href="04.html">
+          <div class="dc-top"><span class="dc-tag">04</span><span class="dc-arrow">→</span></div>
+          <h4>姿态与倾倒</h4>
+          <p>Roll/Pitch 解算 · 三条件（角度 / 角速度 / 时间）× 五类误报 · 5° 迟滞 = 5.8σ · ±0.861°</p>
+        </a>
+        <a class="domain-card" href="05.html">
+          <div class="dc-top"><span class="dc-tag">05</span><span class="dc-arrow">→</span></div>
+          <h4>定位与防丢</h4>
+          <p>NMEA 先校验再拆字段 · 星数 ≥6 且 HDOP ≤2.0 · 19 条迁移表 · 连续 5 次超半径</p>
+        </a>
+        <a class="domain-card" href="06.html">
+          <div class="dc-top"><span class="dc-tag">06</span><span class="dc-arrow">→</span></div>
+          <h4>系统与硬件</h4>
+          <p>五任务 22/20/18/16/14 · 10 条 IPC · 11 个 NVS key · 3+3 MB 双 OTA · 4 层板与 80 MHz 走线</p>
+        </a>
+      </div>
+      <p style="margin-top:18px;font-size:13.5px;color:var(--fg-3)">技术难点不在「点亮屏幕」，而在三处约束互相咬合的地方：显示受 SPI 单向串行与屏 60 Hz 扫描相位约束；姿态受「六轴无磁力计 → 航向不可观测」约束；系统受 10 ms / 16.7 ms / 30 ms / 40 ms / 秒级五个时间尺度必须各归各位的约束。</p>
+    </section>
+
+    <section class="md">
+      <h2 id="paths">三条阅读路径</h2>
+      <div class="paths">
+        <div class="path p-a">
+          <div class="p-h">路径 A<em>15 分钟 · 面试官 / 评审</em></div>
+          <div class="p-b">00 §1 定位与边界 → 00 §5 十条取舍 → 00 §6 性能汇总 → 00 §7 风险 → 09 §4 一页速查。先看<b>边界</b>（不做什么比做什么更显判断力），再看<b>取舍</b>（每条的代价），最后看<b>风险</b>（哪些没闭环）。</div>
+        </div>
+        <div class="path p-b">
+          <div class="p-h">路径 B<em>2 小时 · 技术评审 / 交接</em></div>
+          <div class="p-b">01 §2 三条铁律 → 08 §1 总表逐行 → 任取一行回分册查公式 → 09 §1 一致性审查。08 每一行都给了「公式 → 代入 → 结果 → 允许偏差与归因」，<b>归因叫不出名字，就是算错了</b>。</div>
+        </div>
+        <div class="path p-c">
+          <div class="p-h">路径 C<em>接着做 · 实现阶段</em></div>
+          <div class="p-b">06 任务 / IPC / NVS / OTA / 接口 → 07 Pin / 叠层 / 走线 → 08 §7 用例 → 00 §7 打样前必须关闭的 4 条。先关风险再动手：那 4 条决定<b>第一版板子长什么样</b>。</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="md">
+      <h2 id="gaps">错误与疑点汇总</h2>
+      <p>分成两层：<b>上层是「已经算出来、但结论是负向」的四条</b>——它们是这套文档可信度的来源；<b>下层是「还没法在纸面闭环」的 27 条风险与审查记录</b>，全部给编号、后果与补法，每条都能被一个具体动作关闭。</p>
+      <h3 id="gaps-open">一 · 四处明写未达成</h3>
+      <div class="gaps">
+        <div class="gap">
+          <div class="g-id">I-11</div>
+          <h4>命令段开销 5.63%，D-09 未达标</h4>
+          <p class="g-fact">216 µs / 11 字节 / 11 次事务</p>
+          <p>两个档位都不达标（40 MHz 2.81%、80 MHz 5.63%，判据 ≤2%）。它是固定成本，与像素传输解耦，所以不影响帧预算，只影响 flush 效率。</p>
+          <p class="g-fix">命令段改 GPIO 位翻转 / polling，目标 ≤30 µs → 0.78%（03 §1.5 三条路径）</p>
+        </div>
+        <div class="gap">
+          <div class="g-id">I-14</div>
+          <h4>BOM ¥115.9 只在 1k 起订成立</h4>
+          <p class="g-fact">打样 ¥130–140，超 ¥115 基线</p>
+          <p>14 项单价全是询价估算，不含打样溢价。量产口径达标，打样口径超线 13%–22%。</p>
+          <p class="g-fix">三家询价；或把 S-09 直接标为「1k 量级指标」，不在打样阶段引用</p>
+        </div>
+        <div class="gap">
+          <div class="g-id">I-07</div>
+          <h4>TE 这根线现有硬件没接</h4>
+          <p class="g-fact">屏在发（FPC pin8），主控收不到</p>
+          <p>屏侧已发 TEON(0x35)，但 MCU 无走线、固件无代码。03 整章的 TE 相位方案目前是纸面的，只能靠定时 + 相位估算降级。</p>
+          <p class="g-fix">4 层板补一根 FPC pin8 → GPIO47，零成本，但必须在投板前决定</p>
+        </div>
+        <div class="gap">
+          <div class="g-id">I-21</div>
+          <h4>首屏 702 ms 对 800 ms，只余 98 ms</h4>
+          <p class="g-fact">六项里五项是估值</p>
+          <p>这是整本时间账里最薄的一处：不像帧预算有 57.5% 余量，也不像触摸有 26 ms 余量。任何「再加一个开机自检」都会吃掉它。</p>
+          <p class="g-fix">实测 T-S-08；超时只能挪 PSRAM 自检（60 ms）与字体懒加载（30–50 ms）</p>
+        </div>
+      </div>
+
+      <h3 id="gaps-risk">二 · 27 条未闭环风险（A 8 / B 16 / C 3）</h3>
+      <details class="section" open>
+        <summary>展开原文<span class="src">00 §7</span></summary>
+        <div class="section-body">
+          <div data-json="src-risk"></div>
+        </div>
+      </details>
+      <script type="application/json" id="src-risk">"### 7. 风险与未闭环项（27 条）\n\n#### 7.1 分级规则\n\n| 级 | 定义 | 处置要求 |\n|---|---|---|\n| **A** | 直接影响验收判定或产品可用性，纸面无法闭环 | 打样/送测前必须有结论，否则该项指标按\"未达标\"处理 |\n| **B** | 影响实现路径，但有保守绕法 | 可带着做，靠实测或降档收敛 |\n| **C** | 已闭环，或结论为负向但已接受 | 保留记录，不进风险跟踪 |\n\n**台账的正确用法是按\"触发线\"看，不是按编号看。** 27 条风险按时间只能分成三个动作窗口：\n\n- **打样前必须关闭（4 类 / 5 个编号）**：I-01+I-24（要不要按 80 MHz 布线）、I-05（要不要改 5 V 背光）、I-25（串阻位要不要留）、I-27（FPC 方向）。这四条共同决定**第一版板子长什么样**，一旦投板就没法改。它们的关闭动作都是\"发一封邮件 + 打一个电话\"，成本最低、收益最大。\n- **上电前必须关闭（3 条）**：I-06（RDX/SPI4W 实际接法）、I-15（GT911 坐标范围）、I-16（TTFF）。前两条靠万用表与寄存器读，十分钟能做完；不做就上电，第一次点不亮时无法区分\"驱动错\"还是\"接错\"。\n- **验收前必须关闭（3 条）**：I-11（命令段优化）、I-20（最恶劣电流）、I-21（首屏余量）。这三条不影响板子能不能用，只影响指标能不能达标。\n\n**一条自我约束**：凡列进台账的项，必须能被\"一个具体动作\"关闭（测一次、问一次、改一行）。不能被一个动作关闭的，不是风险，是猜测——猜测不该占用编号。这也是为什么 27 条里没有\"性能是否足够\"这类笼统项。\n\n#### 7.2 A 级（8 条 / 7 类）：不打样就无法回答\n\n| ID | 问题 | 后果 | 补法 |\n|---|---|---|---|\n| I-01 / I-24 | 规格书**无 SPI AC 时序表**，80 MHz 无纸面依据 | 07 §5 的串阻/包地/长度三条只是设计约束；若眼图闭合，全册 80 MHz 结论要退档 | 示波器测 SDA 相对 SCLK 建立/保持裕量；不达标退 40 MHz（A 级里唯一有明确退路的一条） |\n| I-05 | 背光 VF 分档未知（3.0/3.1/3.3） | 若落 3.2–3.3 V，0.2 V 压差不足，**亮度掉 30%+** | 打样前索取 binning 表；拿不到改 5 V 方案（07 §10.2 方案 C） |\n| I-07 | **TE 未接**（屏发、MCU 无走线、固件无代码） | 03 全册 TE 相位方案无硬件支撑，只能靠定时 + 相位估算降级 | 4 层板补 FPC pin8 → GPIO47，一根线 |\n| I-11 | D-09 命令开销 **5.63%，未达标** | flush 效率低于设计目标（虽然不影响帧预算） | 命令段改 GPIO 位翻转/polling（目标 ≤30 µs → 0.78%），见 03 §1.5 |\n| I-14 | BOM 单价全为询价估算 | ¥115.9 只在\"1k 起订 + 竞争屏\"下成立；打样 ¥130–140 **超线** | 三家询价；或在文档里直接把 S-09 标为\"1k 量级指标\" |\n| I-20 | 最恶劣 121.0 mA，超 S-08 线 1.0 mA | 只在\"背光 100% + Wi-Fi 持续 TX\"同时发生 | 软件门控：OTA 下载期背光 ≤90%（功耗降约 12 mA） |\n| I-21 | 首屏 702 ms 对照 800 ms **只余 98 ms** | D-15 可能不达标 | 实测 T-S-08；超时只能挪 PSRAM 自检（60 ms）与字体懒加载（30–50 ms） |\n\n#### 7.3 B 级（16 条）：有绕法\n\n| ID | 问题 | 保守绕法 |\n|---|---|---|\n| I-02 | 整帧 261,120 B @80 MHz 未长跑（最长验过 87 KB 条带） | 开机/切页路径加超时保护 + 失败重试一次 |\n| I-03 | 80 MHz 下 BER 无实测手段（屏不回传） | 判据降级为\"72 h 无新增可见坏点\" |\n| I-04 | FPC 长度未知 | 硬约束 ≤80 mm，实测超长则退 40 MHz |\n| I-06 | RDX / SPI4W 在实验板上的实际接法未记录 | 万用表量；悬空会出伪读周期或退 3 线 SPI |\n| I-08 | TE 极性/脉宽未实测 | 逻辑分析仪抓 60 Hz 方波，边沿方向错了就反极性配置 |\n| I-12 | 命令段 ≤30 µs 只是推算 | T-D-07 实测；不达标则重估 D-09 |\n| I-13 | DMA 单块 4 KB 依据 12-bit 长度域，未核 TRM | 4 KB 保守可用，不阻塞；核实后可放大到 64 KB |\n| I-15 | GT911 坐标范围与 480×272 是否 1:1 未确认 | 读配置寄存器 0x8048；不是 1:1 就加缩放 |\n| I-16 | TTFF 冷 35 s / 热 2 s 为手册典型值 | 设防等待已留 25 s 余量；T-G-01 实测 |\n| I-17 | 2.5 m CEP 未实测 | 开阔地 1 h 定点，3600 点算 CEP50 |\n| I-18 | 陀螺零偏 1.5–3 °/s 为消费级典型值 | 只影响\"为什么不用积分\"的论据强度，不影响判据 |\n| I-22 | 内部 SRAM 瞬态峰值 355 KiB（TLS + LVGL 全刷同时），只余 80 KiB | OTA 期间锁 UI 静态页；72 h 监控 heap 最小值 ≥64 KiB |\n| I-23 | `qGnssFix` 与 `qGeoLoc` 冗余 | 实现阶段合并，tskComm 改调 `svc_geofence_get_last_fix()` |\n| I-25 | FPC 40 pin 仅 2 根 GND，五根信号连号无地针 | 串阻 33 Ω + 包地 + ≤80 mm；打样后测眼图 |\n| I-26 | 灰阶响应未给（30 ms 是黑白翻转） | 打样后拍棋盘格翻转；必要时降 20 fps |\n| I-27 | FPC pin1 方向未与实物核对 | 上电前量 pin1 与丝印，插反一次就烧 |\n\n> 表中 I-25/I-26/I-27 为 2026-11-18 规格书核对后新增。分级合计：A 8 + B 16 + C 3 = **27 条**。\n\n#### 7.4 C 级（3 条）：结论为负向，但已接受\n\n| ID | 问题 | 为什么接受 |\n|---|---|---|\n| I-09 | 屏工作温度 −20~70 °C，不满足车载夏季工况 | 属降额使用。结构缓解（浅色外壳 + 导热垫 + 65 °C 降亮度）三招都能做；若客户要求 −20~85 °C，必须换车规屏，成本结构全变 |\n| I-10 | 700 cd/m² 正午直射可读性勉强 | 产品定义问题：加 AR/AG 盖板 +¥3–5 就解决，当前按\"不加\"计，登记为可选件 |\n| I-19 | tskComm 栈 5120 B 不足以跑 mbedTLS 握手 | **已闭环**：改 8192 B，06 与 08 同步 |\n\n#### 7.5 三个\"系统性风险\"（不属于单条问题，但会影响整套结论）\n\n1. **80 MHz 全部结论共用同一个前提**：FPC ≤80 mm + 串阻 + 包地。这个前提一旦破坏，26.1 / 3.84 / 5.63% / 46 倍余量**四条结论同时失效**，退到 40 MHz 档（52.2 / 7.68 / 2.81%）。所以文档里所有 80 MHz 数字都必须与\"档位\"一起出现，不能单独引用。\n2. **±1° 是温漂主导**。任何\"我把标定做得更准\"的努力收益上限只有 0.135°（0.996 → 0.861）。真要更准，唯一路径是温度补偿查表——本包没做，这条要主动认。\n3. **首屏 98 ms 余量是整个时间账里最薄的一处**。它不像帧预算那样有 57.5% 余量，也不像触摸那样有 26 ms 余量。任何\"再加一个开机自检\"的想法都会吃掉它。\n\n---"</script>
+
+      <h3 id="gaps-conf">三 · 8 处已发现并修正的冲突（C1–C8）</h3>
+      <details class="section">
+        <summary>展开原文<span class="src">09 §1.2</span></summary>
+        <div class="section-body">
+          <div data-json="src-conf"></div>
+        </div>
+      </details>
+      <script type="application/json" id="src-conf">"#### 1.2 已发现并修正的 8 处\n\n| # | 位置 | 冲突内容 | 判定 | 处置 |\n|---|---|---|---|---|\n| C1 | 06 A6-02 | 栈大小写\"2048–5120 B\"，而 §1.3 已把 tskComm 改为 8192 B | **硬冲突**：假设表与正文不一致 | 改为\"2048–**8192** B\"，注明 tskComm 单列 8 KiB |\n| C2 | 02 §1.2 | assets 写\"9,838,592 B（0x9DB000）\" | **算术错误**：`0x9DB000` = 10,334,208 B，不是 9,838,592（后者只有 9.38 MiB） | 改 **10,334,208 B**；MiB 值 9.86 原本是对的，说明是字节数抄错 |\n| C3 | 06 §5.1 | assets 写\"约 10.3 MB\"，02 写\"9.86 MiB\" | **单位口径**：同一分区两种量纲，读者会以为冲突 | 06 改为\"10,334,208 B ≈ 9.86 MiB（十进制 10.33 MB）\"，与 02 同写法 |\n| C4 | 07 §3.3 | GPIO47 同时出现在\"可扩展清单\"和\"LCD_TE\" | **逻辑冲突**：一个脚不能既空闲又占用 | 从可扩展清单删除 47，并把\"多出四个脚\"改为\"多出 1、2、7 三个脚（47 已给 TE）\" |\n| C5 | 06 §6.3 | 枚举写 `ALARM_TIP`，05 §3 写\"bit1=倾倒（TILT）\" | **术语冲突**：同一告警源两个名字 | 统一 `ALARM_TILT`，并注明与 05 位域对齐 |\n| C6 | 01 G-09 / 04 §3.4 / 08 §3 | \"报警\"3 处与\"告警\"混用 | **术语不统一** | 产品语义统一\"告警\"；08 那处指栈溢出，改\"抛异常\"避免歧义 |\n| C7 | 01 §11 | 02 引用了 `Δ5`、`Δ6`，但 01 的偏离表只登记到 `Δ3`；`Δ4` 从未出现 | **登记缺失**：偏离编号有洞，且被引用却查不到 | 补齐 Δ4（背光 180→150 mA）、Δ5（N8R2 事实更正）、Δ6（取消 factory）、Δ7（双档时钟）、Δ8（30° 相对量），01 成为唯一登记处 |\n| C8 | 01 §3 | 映射表逐项相加是 **48**（D 16 + A 9 + G 12 + S 11），正文却写\"合计 **41 条**\" | **自加错误**，且这个 41 被 09 与多轮汇报反复引用 | 改为\"48 条（另 D-01b 增补，共 49 行）\"，并加口径说明：D-01b 不属于任何一条简历句子，故不计入 48 |\n\nC2 值得单独说一句：**这是\"逐字节对齐\"这种承诺最容易翻车的地方**。两册的十六进制完全相同（都是 0x9DB000），十进制却差 49 万字节。只对比 hex 发现不了，只有把 hex 换成十进制再相减才会露。所以审查不能只比字符串，必须算。"</script>
+
+      <h3 id="gaps-notfix">四 · 3 处已记录但决定不改（N1–N3）</h3>
+      <details class="section">
+        <summary>展开原文<span class="src">09 §1.3</span></summary>
+        <div class="section-body">
+          <div data-json="src-notfix"></div>
+        </div>
+      </details>
+      <script type="application/json" id="src-notfix">"#### 1.3 已记录但未改的 3 处（附不改的理由）\n\n| # | 位置 | 现象 | 为什么不改 | 后续动作 |\n|---|---|---|---|---|\n| N1 | 03 / 07 / 08 | 一级标题用中文数字（一、二、三），二级用阿拉伯（§4.2） | 全册正文内部引用已经统一按\"§4.2\"这种阿拉伯写法，改动会牵动上百处引用；读者能通过\"四 ↔ 4\"对应上 | 约定：**引用一律用阿拉伯子节号**，不写\"第四节 4.2\" |\n| N2 | 03 §9.1 / 08 §3.2 | 同一块内存，03 写 76.8 KB，08 写 75.0 KiB | 两个数都对（76,800 B = 75.0 KiB），但**分开看会像矛盾** | 已定规矩：此类数值**必须双写**——\"76.8 KB = 75.0 KiB\"，见 §1.4 |\n| N3 | 06 §2.1 | `qGnssFix`（tskGnss → svcGeofence/tskComm）与 `qGeoLoc`（tskGnss → svcGeofence）深度、元素、超时完全相同 | 这是**架构冗余不是数字冲突**，改它要动接口与任务模型，超出\"一致性修正\"的范围 | 记为 **I-23**（台账见 00 §7.3），留给实现阶段合并：保留 `qGeoLoc` 给防丢，tskComm 改用 `svc_geofence_get_last_fix()` 取值，不再各开一条队列 |\n\nN3 是这轮审查里唯一一条\"不是错、但会成为面试破口\"的项。面试官如果看过代码结构，会问\"为什么同一个生产者开两条同构队列\"——**没有好答案，只能说早期分开写、后来忘了合**。"</script>
+
+      <h3 id="gaps-weak">五 · 9 条真实短板（W1–W9）</h3>
+      <details class="section">
+        <summary>展开原文<span class="src">09 §三</span></summary>
+        <div class="section-body">
+          <div data-json="src-weak"></div>
+        </div>
+      </details>
+      <script type="application/json" id="src-weak">"### 三、九个\"自曝其短\"的加固说法\n\n这一节是最该先背的。面试官若问到这些，**不要绕**——绕会被追到底，主动说出来反而显得可信。每条给\"承认什么 + 为什么不算致命 + 怎么补\"。\n\n| # | 短板 | 承认什么 | 为什么不算致命 | 加固说法（一句话） |\n|---|---|---|---|---|\n| W1 | 命令开销 5.63% 超 D-09 | 两个档位都不达标，80 MHz 更差 | 它是固定成本，与像素传输解耦；改 GPIO 位翻转可降到 0.78% | \"我算出了它不达标，路径也画好了，只是还没落地——这条在我文档里标的是'未达标'，不是'达标'。\" |\n| W2 | TE 这根线现有硬件没接 | 屏在发 TE，主控收不到，03 整章 TE 方案目前是纸面的 | 4 层板补一根 FPC pin8 → GPIO47 即可，零成本 | \"设计文档里的机制必须能追溯到一根实际的线——这条是我审自己稿子时抓出来的。\" |\n| W3 | FPC 无地线，80 MHz 靠 33 Ω 硬撑 | 无法做地线隔离，BER 也没有实测手段 | PCB 段可控，且留了 40 MHz 退路 | \"80 MHz 的物理前提有一段不归我控制，所以我保留双档，不达标就降。\" |\n| W4 | 首屏 702 vs 800 ms，只余 98 ms | 六项里五项是估值，任一项偏 20 ms 就顶线；唯一准的那项（屏延时 200 ms）不可压 | 有两条降载路径（PSRAM 自检挪后台、字体懒加载） | \"D-15 目前是算得住，不是测得住——只能实测确认。\" |\n| W5 | BOM ¥115.9 只在 1k 起订成立 | 打样实测会回到 ¥130–140，超基线 | 量产口径达标即可，前提已写明 | \"¥115.9 有条件：1k 起订 + 竞争屏型号。不加这个前提就是骗人。\" |\n| W6 | 背光 VF 分档未知 | 3.3 V 轨只剩 0.2 V 压差，批次落在 3.2–3.3 V 亮度会掉 30% | 恒流 sink 免疫分散，只有压差不足的风险 | \"打样前必须向供应商要 binning 表，要不到就改 5 V 方案。\" |\n| W7 | 屏工作温度 −20~70 °C | 电动两轮车夏季外壳 75–85 °C，属降额使用 | 靠浅色外壳 + 导热垫 + 高温降亮度缓解 | \"这块屏是消费级模组，车载是降额使用——要 −20~85 °C 就得换车规屏，成本和 BOM 全变。\" |\n| W8 | 整帧 261 KB @80 MHz 没长跑过 | 已验证的最长连续块是 87 KB | 同一条链路，只差长度 3 倍 | \"风险低但不为零，已经排进 72 h 测试项。\" |\n| W9 | HDOP 门限的 UERE 是反解的 | 1.06 m 不是实测，是从 CEP 2.5 m 反推的 | 反解的是设计自由度，不是结论 | \"如果实测 UERE 是 1.2，我改的是 HDOP 门限，不是 CEP 判据——CEP 是产品指标，HDOP 是我的设计变量。\" |\n\n**这九条的共同结构**：承认具体数字 → 说明为什么不是方向性错误 → 给出可执行的补法。**最忌讳的是把\"未验证\"说成\"已验证\"**，一旦被追问细节，整份设计包的可信度会一起崩。\n\n---"</script>
+
+      <p style="margin-top:22px;font-size:13.5px;color:var(--fg-3)">这 27 条的正确用法是<b>按触发线看，不是按编号看</b>：打样前必须关闭 4 条（I-01/I-24、I-05、I-25、I-27，决定第一版板子长什么样）、上电前 3 条、验收前 3 条。凡列进清单的项，都必须能被「测一次 / 问一次 / 改一行」关闭——不能被一个动作关闭的，不是风险，是猜测。</p>
+    </section>
+
+    <section class="md">
+      <h2 id="readme">附录 · README 原文</h2>
+      <div data-json="src-readme"></div>
+    </section>
+    <script type="application/json" id="src-readme">"> **这是什么**：一套 10 册、约 7.27 万汉字（含表格与公式共约 20.8 万字符）的嵌入式系统设计文档。它把简历上\"ESP32-S3 + ST6201 + LVGL / 六轴倾倒检测 / ATGM336H 防丢 / FreeRTOS 五任务\"四段职责，展开成**可复算、可测试、可被追问**的完整设计。\n>\n> **这不是什么**：不是代码工程，不含可编译源码（只有 ≤10 行的伪代码与头文件级声明）；不含简历之外的功能（导航/行车记录/胎压/通话一律列为\"明确不做\"）；不是\"全部达标\"的宣传材料——D-09 未达标、BOM 打样超线、TE 未接线这三件事在正文里都是明写的。\n\n---\n\n## 1. 交付清单\n\n| 文件 | 标题 | 汉字数 | 一句话职责 |\n|---|---|---:|---|\n| **00**_系统设计说明书.md | 总册 | 10,488 | 入口与结算：主线、取舍、性能汇总、27 条风险、验证路径、简历对应表 |\n| **01**_需求与指标基线.md | 需求与指标 | 6,594 | 49 行指标（D16+A9+G12+S11 + D-01b）+ 3 条口径铁律 + 8 条偏离 Δ1–Δ8 |\n| **02**_选型与BOM.md | 选型与成本 | 6,096 | N16R8 的 Flash 账、ICM-42670-P 替代 BNO055、BOM ¥115.9、分区表 |\n| **03**_显示链路设计.md | 显示链路 | 9,052 | 双档时钟推导、脏区合并、TE 相位判据、DMA 分块、GT911 链路 |\n| **04**_姿态与倾倒检测.md | 姿态算法 | 6,328 | Roll/Pitch 推导、三条件 × 五类误报、5° 迟滞、±1° 误差预算 |\n| **05**_定位与防丢.md | 定位防丢 | 5,229 | NMEA 校验链、门限反解、19 条迁移表 + `alarm_src` 位域 |\n| **06**_软件架构与接口.md | 软件架构 | 5,187 | 五任务、10 条 IPC、双缓冲+序号、11 个 NVS key、双分区 OTA、分层接口 |\n| **07**_硬件设计.md | 硬件设计 | 7,469 | 电源树、完整 Pin Map、4 层叠层、80 MHz 走线、规格书核对 |\n| **08**_测试与理论性能核算.md | 核算与测试 | 7,534 | 19 行性能总表、16.7 ms 闭合、内存/电流/误差复算、35 条用例 |\n| **09**_面试深挖问答.md | 防守面 | 7,006 | 8 处已修冲突（C1–C8）、37 问、9 条短板（W1–W9）、一页速查 |\n\n合计 **10 个分册 / 71,050 汉字**（本 README 另计 1,600 余字，全包约 7.27 万字 / 20.8 万字符）。\n\n---\n\n## 2. 阅读顺序\n\n### 路径 A：15 分钟看懂（面试官 / 评审）\n\n```\n00 §1 定位与边界 → 00 §5 十条取舍 → 00 §6 性能汇总 → 00 §7 风险 → 09 §4 一页速查\n```\n\n要点：先看**边界**（不做什么比做什么更能看出判断力），再看**取舍**（每条的代价），最后看**风险**（哪些没闭环）。\n\n### 路径 B：2 小时复算（技术评审 / 交接）\n\n```\n01 §2 三条铁律 → 08 §1 总表（逐行） → 任取一行回分册查公式 → 09 §1 一致性审查\n```\n\n要点：08 §1 的每一行都给了\"公式 → 代入 → 结果 → 允许偏差与归因\"。**归因叫不出名字，就是算错了。**\n\n### 路径 C：接着做（实现阶段）\n\n```\n06 任务/IPC/NVS/OTA/接口 → 07 Pin/叠层/走线 → 08 §7 用例 → 00 §7 打样前必关的 4 条\n```\n\n要点：先关风险，再动手；打样前必须关的 4 条（I-01/I-24、I-05、I-25、I-27）决定第一版板子长什么样。\n\n---\n\n## 3. 编号体系速查\n\n| 前缀 | 含义 | 定义处 | 例子 |\n|---|---|---|---|\n| `D-` / `A-` / `G-` / `S-` | 显示 / 姿态 / 定位 / 系统 四域验收指标 | 01 §4–§7 | `D-04` 脏区 7.68 ms |\n| `Δ1`–`Δ8` | 与基线的偏离 | 01 §11（唯一登记处） | `Δ2` 双档时钟 |\n| `A2-xx`…`A8-xx` | 各分册新增假设（前缀 = 册号） | 各册末\"新增假设登记表\" | `A6-02` 五任务栈 2048–8192 B |\n| `A11`–`A18` | 01 册新增假设 | 01 §10 | `A11` 触控延迟 80 ms |\n| `I-01`…`I-27` | 未闭环问题 | 00 §7（原 `_tmp/issues.md` 已并入并删除） | `I-05` 背光 VF 分档 |\n| `T-D-xx` / `T-A-xx` / `T-G-xx` / `T-S-xx` | 测试用例 | 08 §7 | `T-D-08` 撕裂拍摄 |\n| `C1`–`C8` | 一致性审查发现并已修的冲突 | 09 §1.2 | `C2` assets 字节数算错 |\n| `N1`–`N3` | 已记录但决定不改的差异 | 09 §1.3 | `N3` 两条同构队列 |\n| `W1`–`W9` | 真实短板（面试防守用） | 09 §三 | `W6` 温漂未补偿 |\n| `R1-a`…`R4-f` | 简历原句编号 | 01 §1 | `R1-b` 整帧 261 KB / 52 ms |\n\n**假设项索引**：全部假设按\"册号前缀 + 两位序号\"编号，跨册不会撞号（早期版本用 `AH-` 统一前缀，撞过号，已废弃）。查某条假设的取值、依据与\"如果错了会怎样\"，直接按前缀在该册末尾的登记表里找。\n\n---\n\n## 4. 三条口径铁律（读任何一册之前先看这个）\n\n| 铁律 | 一句话 |\n|---|---|\n| **KB ≠ KiB** | 261,120 B = **261.1 KB**（十进制，简历口径）= **255.0 KiB**（二进制，堆日志口径）。同一块数据，不是两笔账。 |\n| **16.7 ms ≠ 60 fps** | 16.7 ms 是**防撕裂的相位基准**（屏 60 Hz 扫描），25 fps（40 ms）是**发布节奏**。\"按 16.7 ms 设计，按 25 fps 发布。\" |\n| **四类指标不许混** | `Calc`（算的）/ `Cfg`（人定的）/ `Tgt`（目标）/ `Meas`（测的）。**只有 Meas 能写\"实测\"。** 52.2 ms 是 Calc，写成\"实测 52\"就是造假。 |\n\n配套的\"术语唯一写法表\"在 09 §1.4（告警不写报警、`ALARM_TILT` 不写 `ALARM_TIP`、76.8 KB 必须双写 75.0 KiB 等）。\n\n---\n\n## 5. 未闭环项与风险\n\n27 条，全部收在 **00 §7**，按 A/B/C 分级：\n\n| 级 | 条数 | 判据 | 代表项 |\n|---|---:|---|---|\n| A | 8 | 影响验收判定或产品可用性，纸面无法闭环 | I-01 SPI AC 时序表缺失、I-05 背光 VF 分档、I-07 TE 未接线、I-11 命令开销未达标 |\n| B | 16 | 影响实现路径，但有保守绕法 | I-02 整帧 80 MHz 未长跑、I-13 DMA 4 KB 依据、I-23 双队列冗余、I-25 FPC 仅 2 根 GND |\n| C | 3 | 已闭环或结论负向但已接受 | I-09 −20~70 °C、I-10 亮度勉强、I-19 栈已改 8192 B |\n\n> 原工作台账 `_tmp/issues.md` 的内容已全部并入 00 §7，临时目录已删除。\n\n---\n\n## 6. 变更记录\n\n| 日期 | 变更 | 影响 |\n|---|---|---|\n| 2026-11-18 | 建立 01–09 九册；01 指标体系定稿（48 条 + D-01b = 49 行） | 基线 |\n| 2026-11-18 | 屏模组规格书（ZJY4309N-DCT）核对，07 新增第十节 | **背光 6 串 18 V → 10 并 3.1 V / 150 mA**（Δ4）：删升压、12 V 平均 118.3→93.5 mA、Buck 1 A→1.5 A；补\"响应 30 ms\"\"−20~70 °C\"\"FPC 仅 2 根 GND\" |\n| 2026-11-18 | SPI 时钟改为**双档并存**：40 MHz 保守档（简历口径 52.2/7.68 ms）+ 80 MHz 实现档（26.1/3.84 ms）（Δ2/Δ7） | 01 增 D-01b；03 全册重写第一节；08 总表双行 |\n| 2026-11-18 | 命令段开销从\"2.8 µs 估算\"改为\"**216 µs 实测**\"（差 77 倍） | D-09 如实记为未达标（5.63%），03 §1.5 给三条缓解路径 |\n| 2026-11-18 | 09 一致性审查：查出并修正 8 处（C1–C8） | 含 C2（assets 字节数差 49 万）、C8（指标总数 41→48） |\n| 2026-11-18 | 阶段 10 收口：新增 00 总册与本 README；27 条问题并入 00 §7；删除 `_tmp/` | 交付完成 |\n\n---\n\n## 7. 使用约定（若要把这套文档接着用下去）\n\n1. **数字只有一个真源**：物理参数以 01 基线为准，本包内新增的只有\"假设\"与\"推导\"，且都登记了。改一个数必须回 01 改，并检查 09 §1.5 的引用链。\n2. **不要单独引用 80 MHz 档的数字**：26.1 / 3.84 / 5.63% / 46 倍余量这四条**共用同一个前提**（FPC ≤80 mm + 串阻 + 包地 + IO_MUX 直连）。前提一破，四条同时失效，退 40 MHz 档。\n3. **`[待核]` / `[假设]` / `[扩展]` 三种标记不许删**：它们是\"这句话的可信度等级\"，删掉就变成了无条件承诺。\n4. **新增内容放独立文件**，不改已有分册的结论；确需改动时在 §6 变更记录里加一行，写清\"改了什么、为什么、影响到谁\"。\n5. **范围外功能不写实现细节**：00 §1.3 列了六项\"明确不做\"，可以讨论代价，不可以写接口。\n\n---\n\n## 8. 一句话结尾\n\n设计文档的可信度不来自\"全部通过\"，而来自**每个没通过的地方都能说清为什么没通过、以及怎么补**。这套文档里有四个地方是明写未达成的：命令开销 5.63%、打样 BOM 超线、TE 未接线、首屏只余 98 ms。它们比任何\"实测通过\"都更能说明这套设计是真的算过。\n"</script>
+  </main>
+  <aside class="toc" aria-label="本页目录">
+    <p class="toc-label">本页目录</p>
+    <ul class="toc-list" id="tocList"></ul>
+  </aside>
+</div>
+
+<button class="to-top" id="toTop" type="button" aria-label="返回顶部">
+  <svg viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
+</button>
+
+<script src="assets/vendor/marked.min.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
