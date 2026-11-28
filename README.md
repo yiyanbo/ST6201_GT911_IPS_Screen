@@ -12,6 +12,10 @@ ESP-IDF v6.1 固件：YD-ESP32-S3-COREBOARD（WROOM-1 N16R8）驱动 4.3" 480×2
 
 当前版本：**v1.0.16**（OTA 生产节奏版）
 
+> 版本号唯一真源 = 仓库根 `version.txt`。固件 app 版本、OTA manifest 版本、
+> CI 打印全部读它；升版本只改 `version.txt` 一行，打 tag `vX.Y.Z` 时 CI
+> 会自动校验 tag 与真源一致（不一致即失败）。
+
 ## 构建与烧录
 
 ```bat

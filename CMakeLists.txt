@@ -2,8 +2,10 @@
 # CMakeLists in this exact order for cmake to work correctly
 cmake_minimum_required(VERSION 3.5)
 
-# P4-A：OTA 版本比较依据（manifest.version 与此比较；升级即改这里）
-set(PROJECT_VER "1.0.16")
+# P4-A：OTA 版本比较依据。单一真源 = 仓库根 version.txt
+# 固件版本号（esp_app_get_description）、manifest 版本号、CI tag 全部读它
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/version.txt" PROJECT_VER)
+string(STRIP "${PROJECT_VER}" PROJECT_VER)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(app-template)

@@ -34,6 +34,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # 1.5 版本真源校验：tag 触发时 tag 号必须与 version.txt 一致（防 tag/真源错配）
+      - name: Verify tag matches version.txt
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          SRC=$(tr -d '[:space:]' < version.txt)
+          TAG="${GITHUB_REF_NAME#v}"
+          echo "version.txt=$SRC  tag=$TAG"
+          if [ "$SRC" != "$TAG" ]; then
+            echo "::error::tag v$TAG 与 version.txt ($SRC) 不一致，请先更新 version.txt"
+            exit 1
+          fi
+
       # 2. 系统依赖
       - name: Install system dependencies
         run: |
@@ -69,7 +81,7 @@ jobs:
           source ~/esp/esp-idf/export.sh
           idf.py --version
           grep -E '^CONFIG_IDF_TARGET=' sdkconfig
-          grep -E 'PROJECT_VER' CMakeLists.txt
+          echo "PROJECT_VER = $(cat version.txt)"
 
       # 6. 编译（sdkconfig 已锁定目标，无需 set-target，直接 build）
       - name: Build
