@@ -38,6 +38,7 @@
 #include "wifi_config.h"
 #include "unlock_service.h"
 #include "ota_service.h"
+#include "telemetry_service.h"  /* P1 验收遥测回传（L3，测试期） */
 #include "lvgl_port.h"      /* ota_service 屏首帧判据回调（L5 注入，#38） */
 #include "app_boot.h"
 #include "app_ui.h"
@@ -306,6 +307,16 @@ void app_main(void)
     } else {
         printf("[INIT] ota service FAILED\n");
     }
+
+    /* P1 验收遥测（L3）：只建任务，WiFi 未连时静默跳过，不自行开射频 */
+#if TELEMETRY_ENABLE
+    if (telemetry_service_start() == ESP_OK) {
+        printf("[INIT] telemetry service ready (period=%lums)\n",
+               (unsigned long)TELEMETRY_PERIOD_MS);
+    } else {
+        printf("[INIT] telemetry service FAILED\n");
+    }
+#endif
 
     /* 开机自动联网：有已存凭证（设置页录入过，最多 4 组）就连「最近使用」
      * 的那条，供时钟同步/天气/NavScreen 推帧使用；没存过则保持静默，

@@ -204,4 +204,13 @@
 #define GEO_ENABLE            1
 #define GEO_NMEA_INJECT       0   /* 测试构建：UART0 命令行喂 NMEA 样本（P1 验收用，生产必须 0） */
 
+/* ---------- P1 验收遥测回传（2026-11-30，测试期） ----------
+ * 设备连上手机热点后，周期把一手状态快照 POST 到云端 /telemetry，
+ * 助手从云端拉取做室外验收分析（拿不到串口日志时的取证通道）。
+ * 生产固件置 TELEMETRY_ENABLE=0 即完全不编译、零开销。 */
+#define TELEMETRY_ENABLE      1
+#define TELEMETRY_PERIOD_MS   (10u*1000u)   /* 10s 一帧；室外验收取证足够 */
+#define TELEMETRY_URL         "https://ota-server-356988-8-1311613385.sh.run.tcloudbase.com/telemetry"
+#define TELEMETRY_TOKEN       "yyb-tlm-2026"  /* 测试期简单鉴权，非生产密钥 */
+
 #endif /* APP_CONFIG_H */

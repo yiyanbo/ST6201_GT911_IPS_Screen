@@ -16,6 +16,7 @@
 #include "ota_service.h"
 #include "geo_fence.h"
 #include "gnss_atgm336h.h"
+#include "telemetry_service.h"
 
 #define UNLOCK_PORT         9911
 #define UNLOCK_TASK_STACK   4096
@@ -37,7 +38,8 @@
 enum { P_HELLO = 1, P_CHALLENGE = 2, P_RESPONSE = 3, P_RESULT = 4,
        P_OTA_CHECK = 5,            /* P4-B：外部立即检查升级（无认证 + 限速） */
        P_GEO_CMD = 6,              /* P7：防丢设防/撤防（无认证 + 限速） */
-       P_NMEA = 7 };               /* P7：NMEA 注入（仅 GEO_NMEA_INJECT=1 编译） */
+       P_NMEA = 7,                 /* P7：NMEA 注入（仅 GEO_NMEA_INJECT=1 编译） */
+       P_TLM_NOW = 8 };            /* P1：立即上报一帧遥测（无认证 + 限速） */
 
 #define OTA_CHECK_MIN_MS    10000    /* 触发限速：≥10s 一次 */
 /* 结果码 UNLOCK_RES_* 统一定义在 unlock_service.h（原名 ULK_*：
@@ -296,6 +298,24 @@ static void handle_nmea(const uint8_t *buf, int len)
 }
 #endif /* GEO_NMEA_INJECT */
 
+/** P1 验收：立即上报一帧遥测（限速 ≥1s；WiFi 未连时任务侧静默丢弃）。 */
+static void handle_tlm_now(struct sockaddr_in *dst)
+{
+    static int64_t last_ms = -(int64_t)1000;    /* 首次必放行 */
+    int64_t now = esp_timer_get_time() / 1000;
+    if (now - last_ms < 1000) {
+        send_result(dst, UNLOCK_RES_RATE);
+        return;
+    }
+    last_ms = now;
+#if TELEMETRY_ENABLE
+    telemetry_service_kick();
+#endif
+    printf("[UNLOCK] TLM now kick（来自 %s:%d）\n",
+           inet_ntoa(dst->sin_addr), (int)ntohs(dst->sin_port));
+    send_result(dst, UNLOCK_RES_OK);
+}
+
 static void unlock_task(void *arg)
 {
     (void)arg;
@@ -360,6 +380,8 @@ static void unlock_task(void *arg)
         } else if (type == P_NMEA) {
             handle_nmea(rx, len);
 #endif
+        } else if (type == P_TLM_NOW) {
+            handle_tlm_now(&src);
         }
         /* 其它 type 静默丢弃 */
     }
