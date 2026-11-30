@@ -49,6 +49,7 @@ idf_component_register(
         middleware/ipc_bus.c
         middleware/font_gbk.c
         middleware/attitude.c
+        middleware/geo_fence.c
         board/lcd_st6201.c board/lcd_swspi.c board/gt911.c board/bno055.c
         board/icm42670.c board/icm42670_bitbang.c
         board/gnss_atgm336h.c board/gnss_pps.c board/ws2812.c

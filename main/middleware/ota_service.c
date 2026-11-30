@@ -133,6 +133,7 @@ static void publish(ota_state_t st, uint32_t permil, ota_err_t err)
     if (err != OTA_ERR_NONE) {
         s_err = err;
     }
+    printf("[OTA ] state -> %d (permil=%" PRIu32 ")\n", (int)st, permil);
     ipc_bus_t *ipc = ipc_bus();
     if (ipc == NULL || ipc->q_ota_state == NULL) {
         return;
@@ -778,7 +779,7 @@ static esp_err_t check_do(manifest_t *m)
     static uint8_t sig[65];                     /* #43：+1 容量承接越限探测，要求恰 64 */
 
     size_t n = 0;
-    char url[192];
+    char url[320];                          /* 320：容纳云端长基址 + 相对路径（旧 192 对 60+159 拼接不够） */
     snprintf(url, sizeof(url), "%s/manifest.json", base);
     esp_err_t e = http_get_small(url, (uint8_t *)json, sizeof(json) - 1, &n);
     if (e != ESP_OK) {
@@ -946,7 +947,7 @@ static esp_err_t download_do(const manifest_t *m)
     uint32_t done = 0;
 
     {
-        char url[192];
+        char url[320];                      /* 同上：容纳云端长基址拼接 */
         /* P4-B：绝对 https URL 直接用；相对路径拼 manifest 基址 */
         if (m->url_abs) {
             snprintf(url, sizeof(url), "%s", m->url);
@@ -1171,7 +1172,7 @@ static esp_err_t assets_one_update(const res_img_t *img, asset_kind_t kind,
         }
     }
 
-    char url[192];
+    char url[320];                          /* 同上：容纳云端长基址拼接 */
     if (img->url_abs) {
         snprintf(url, sizeof(url), "%s", img->url);
     } else {
@@ -1382,8 +1383,14 @@ static void ota_task(void *arg)
     boot_bookkeeping();
 
     int64_t next_poll = 0;
+#if !OTA_AUTO_POLL
+    next_poll = INT64_MAX;          /* 手动模式：只响应 kick，不自动排程 */
+#endif
+#if OTA_AUTO_POLL
     bool wifi_was_up = false;
+#endif
     int backoff_idx = -1;           /* -1 = 无退避 */
+    bool kick_pend = false;         /* kick 已消费但尚未过联网门（用于未连反馈） */
 
     for (;;) {
         if (s_quit) {
@@ -1406,11 +1413,14 @@ static void ota_task(void *arg)
         if (s_kick) {
             s_kick = false;
             next_poll = 0;
+            kick_pend = true;
             printf("[OTA ] 外部触发立即检查\n");
         }
 
-        /* WiFi 连上 60s 后首查；之后按周期（TEST_MODE 60s / 生产 6h±20%） */
+        /* 联网才有得查。自动轮询（联网 60s 首查 + 周期）仅在 OTA_AUTO_POLL
+         * 时启用；手动模式（=0）只响应 kick（设置页按钮 / UDP OTA_CHECK）。 */
         bool wifi_up = radio_service_wifi_connected();
+#if OTA_AUTO_POLL
         if (wifi_up && !wifi_was_up) {
             next_poll = esp_timer_get_time() + 60 * 1000 * 1000;    /* #38：首查延 60s */
         }
@@ -1418,18 +1428,38 @@ static void ota_task(void *arg)
         if (!wifi_up || esp_timer_get_time() < next_poll) {
             continue;
         }
+#else
+        if (!wifi_up || esp_timer_get_time() < next_poll) {
+            /* 手动模式：next_poll 恒 MAX，除非刚被 kick 置 0。
+             * kick 后因未联网被拦 → 必须给 UI 反馈（1.0.18 实测：静默导致连点无横幅） */
+            if (kick_pend && !wifi_up) {
+                kick_pend = false;
+                next_poll = INT64_MAX;  /* 清残留：否则 WiFi 重连会自动补查
+                                           （1.0.19 实测：state=1 凭空出现） */
+                printf("[OTA ] 手动检查：WiFi 未连接，忽略本次触发\n");
+                publish_st(OTA_ST_NOWIFI);
+            }
+            continue;
+        }
+        kick_pend = false;      /* 过了联网门，正常执行检查 */
+#endif
 
+#if OTA_AUTO_POLL
         int64_t now = esp_timer_get_time();
         int64_t jitter = 0;
 #if !OTA_TEST_MODE
         jitter = (int64_t)(esp_random() % (OTA_POLL_MS / 5)) - OTA_POLL_MS / 10;
 #endif
         next_poll = now + (int64_t)OTA_POLL_MS * 1000 + jitter * 1000;
+#else
+        next_poll = INT64_MAX;  /* 手动模式：本轮查完不再排程，等下次 kick */
+#endif
 
         manifest_t m;
         esp_err_t e = check_do(&m);
-        if (e == ESP_ERR_NOT_FINISHED) {        /* 同版本，无事 */
+        if (e == ESP_ERR_NOT_FINISHED) {        /* 同版本 */
             backoff_idx = -1;
+            publish_st(OTA_ST_UPTODATE);        /* 专用状态：不再依赖 UI 抓到 CHECK */
 #if OTA_ASSETS_ENABLE
             e = assets_maybe_update(&m);        /* 完成即重启；失败走退避 */
             if (e != ESP_OK) {
@@ -1448,6 +1478,7 @@ static void ota_task(void *arg)
             uint32_t back = s_backoff_ms[backoff_idx];
             printf("[OTA ] CHECK 失败（错误码 %u），%u 分钟后重试\n",
                    (unsigned)s_err, (unsigned)(back / 60000));
+            publish_st(OTA_ST_FAILED);          /* 检查失败也要让 UI 有反馈（原为静默） */
             next_poll = esp_timer_get_time() + (int64_t)back * 1000;
             continue;
         }

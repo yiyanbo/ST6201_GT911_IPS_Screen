@@ -17,6 +17,8 @@
 #include "lcd_panel.h"
 #include "radio_service.h"
 #include "wifi_config.h"
+#include "ota_service.h"
+#include "geo_fence.h"
 #include "ui_router.h"
 #include "page_settings.h"
 #include "page_wifi.h"
@@ -30,15 +32,17 @@
 #define Y_WIFI      36
 #define Y_SSID      74
 #define Y_BL        104
-#define Y_SEP       140
-#define Y_VER       146
-#define Y_UP        178
+#define Y_GEO       134
+#define Y_SEP       170
+#define Y_VER       176
+#define Y_UP        208
 
 typedef enum {
     R_BT = 0,
     R_WIFI,
     R_SSID,
     R_BL,
+    R_GEO,
     R_VER,
     R_UP,
     R_COUNT
@@ -115,10 +119,33 @@ static void switch_clicked_cb(lv_event_t *e)
         s_bl_on = !s_bl_on;
         lcd_panel_backlight_set(s_bl_on ? 70 : 0);
         break;
+    case R_GEO: {
+        /* 防丢：DISARMED → 设防，其余（ARMED/ALARMING）→ 撤防 */
+        bool to_arm = (geo_fence_get_state() == GEO_STATE_DISARMED);
+        esp_err_t err = to_arm ? geo_fence_arm() : geo_fence_disarm();
+        printf("[SET ] 防丢%s: %s\n", to_arm ? "设防" : "撤防",
+               esp_err_to_name(err));
+        break;
+    }
     default:
         break;
     }
     printf("[SET ] 点击第 %d 行\n", idx);
+}
+
+/* 头栏右侧「升级」按钮：手动触发一次 OTA 检查（OTA_AUTO_POLL=0 手动模式主入口）。
+ * 进行中重复点击忽略；结果反馈走 app_ota_ui 的进度页/横幅（已是最新/失败/BLOCKED）。 */
+static void ota_check_clicked_cb(lv_event_t *e)
+{
+    (void)e;
+    ota_state_t st = ota_service_state();
+    if (st == OTA_ST_CHECK || st == OTA_ST_DOWNLOADING ||
+        st == OTA_ST_VERIFYING || st == OTA_ST_PENDING_REBOOT) {
+        printf("[SET ] OTA 进行中（state=%d），忽略重复触发\n", (int)st);
+        return;
+    }
+    ota_service_kick();
+    printf("[SET ] 手动触发 OTA 检查\n");
 }
 
 /* ---------------- 页面构建 ---------------- */
@@ -132,6 +159,19 @@ static void page_build(lv_obj_t *page)
 {
     lv_obj_t *body = ui_router_page_header(page, "设置");
 
+    /* 头栏右上角：手动检查升级按钮（40px 头栏内垂直居中；避免用绝对定位
+     * 被顶出屏外的老坑，这里 TOP_RIGHT 锚定 + 小偏移） */
+    lv_obj_t *up_btn = lv_button_create(page);
+    lv_obj_set_size(up_btn, 64, 28);
+    lv_obj_align(up_btn, LV_ALIGN_TOP_RIGHT, -8, 5);    /* 与返回键同 y（(40-1-28)/2=5） */
+    theme_apply_btn(up_btn);
+    lv_obj_set_style_radius(up_btn, 8, LV_PART_MAIN);
+    lv_obj_add_event_cb(up_btn, ota_check_clicked_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *up_lb = lv_label_create(up_btn);
+    lv_label_set_text(up_lb, "升级");
+    theme_apply_label(up_lb, theme_font_text, THEME_COL_BTN_TEXT);
+    lv_obj_center(up_lb);
+
     /* 蓝牙 / WiFi / 背光：整行可点 */
     s_val[R_BT]   = switch_row(body, "蓝牙", Y_BT,   R_BT,   switch_clicked_cb);
     s_val[R_WIFI] = switch_row(body, "WiFi", Y_WIFI, R_WIFI, switch_clicked_cb);
@@ -143,6 +183,9 @@ static void page_build(lv_obj_t *page)
     lv_label_set_long_mode(s_val[R_SSID], LV_LABEL_LONG_MODE_DOTS);
 
     s_val[R_BL] = switch_row(body, "背光", Y_BL, R_BL, switch_clicked_cb);
+
+    /* 防丢：整行可点切换设防/撤防，右侧显示状态机状态（NVS 持久化意图） */
+    s_val[R_GEO] = switch_row(body, "防丢", Y_GEO, R_GEO, switch_clicked_cb);
 
     ui_router_sep(body, Y_SEP);
 
@@ -182,6 +225,28 @@ static void page_update(void)
         net_txt = netbuf;
     }
     set_text_if_changed(s_val[R_SSID], net_txt);
+
+    /* 防丢行：状态机三态 + ARMED 子状态（待定位/定位丢失） */
+    geo_status_t gs;
+    geo_fence_get_status(&gs);
+    const char *geo_txt = "撤防";
+    switch (gs.state) {
+    case GEO_STATE_ARMED:
+        if (gs.pos_lost) {
+            geo_txt = "定位丢失";
+        } else if (!gs.armed_valid) {
+            geo_txt = "待定位";
+        } else {
+            geo_txt = "设防中";
+        }
+        break;
+    case GEO_STATE_ALARMING:
+        geo_txt = "越界!";
+        break;
+    default:
+        break;
+    }
+    set_text_if_changed(s_val[R_GEO], geo_txt);
 
     int64_t up = esp_timer_get_time() / 1000000;
     char buf[32];

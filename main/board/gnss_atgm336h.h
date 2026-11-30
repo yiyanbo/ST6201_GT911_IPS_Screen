@@ -26,6 +26,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "esp_err.h"
+#include "app_config.h"     /* GEO_NMEA_INJECT（测试钩子门控） */
 
 #ifdef __cplusplus
 extern "C" {
@@ -42,6 +43,9 @@ typedef struct {
     double   lat;            /* 十进制度，南纬为负 */
     double   lon;            /* 十进制度，西经为负 */
     float    alt;            /* 海拔，米 */
+    float    hdop;           /* GGA 字段8：水平精度因子，采纳门限 <=2.0（P7 G-03） */
+    float    speed_mps;      /* RMC 字段7：速度，节 ×0.514444 转 m/s（P7 G-08/G-09） */
+    float    course_deg;     /* RMC 字段8：地面航向，度真北 */
 
     /* ---- UTC 时间（最近一次解析到的原始值） ---- */
     bool     time_valid;     /* 时间与日期都已解析到 */
@@ -66,6 +70,17 @@ esp_err_t gnss_start(void);
  * @param out 输出缓冲，不可为 NULL
  */
 void gnss_get_fix(gnss_fix_t *out);
+
+#if GEO_NMEA_INJECT
+/**
+ * @brief [测试钩子] 注入一帧 NMEA 语句（P1 防丢室内验收专用，见 app_config.h）
+ *
+ * 经队列转投 gnss 任务上下文解析（parse_line 单写者假设，不跨任务直调），
+ * 数据随后自然流经 gnss_get_fix → tskGnss → geo_fence_feed 全链路。
+ * @param line 以 '$' 开头、无 CR/LF 的完整语句
+ */
+void gnss_inject_nmea(const char *line);
+#endif
 
 #ifdef __cplusplus
 }

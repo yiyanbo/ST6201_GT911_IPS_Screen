@@ -1,0 +1,6 @@
+{
+  "envId": "ota-dev-d2gsmewbaf1486f9d",
+  "cloudrun": {
+    "name": "ota-server"
+  }
+}

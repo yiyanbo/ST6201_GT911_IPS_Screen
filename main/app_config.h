@@ -193,9 +193,15 @@
  * 状态机/回滚/签名见 ota_service.c 头注；仅 P4-A 局域网 HTTP（无 TLS）。 */
 #define OTA_ENABLE            1
 #define OTA_ASSETS_ENABLE     1   /* P4-B：assets 远程资源下发（字库/底图 A/B 槽） */
-#define OTA_MANIFEST_URL      "https://192.168.137.1:9913"  /* PC 测试服务端（Windows 热点网段，P4-B 起全 TLS） */
+#define OTA_MANIFEST_URL      "https://ota-server-356988-8-1311613385.sh.run.tcloudbase.com"  /* CloudBase 云托管（公网，TLS 由平台网关终结） */
 #define OTA_POLL_PROD_MS      (6u*3600u*1000u)  /* 生产轮询 6h（实际 ±20% 抖动） */
 #define OTA_TEST_MODE         0   /* 1=测试期：60s 轮询；0=生产节奏（6h±20%，UDP OTA_CHECK 可即时唤醒） */
+#define OTA_AUTO_POLL         0   /* 0=手动模式：关自动轮询（含联网 60s 首查），仅设置页按钮/UDP OTA_CHECK 触发 */
 #define OTA_TEST_FAIL_SELFTEST 0  /* 1=自检必失败（回滚测试专用包，勿日常开） */
+
+/* ---------- P7 G 域定位防丢（2026-11-30，方案见 G域防丢实现方案.md） ----------
+ * geo_fence（L3）三级状态机 + tskGnss 喂数据链。0 = 完全退回接线前行为。 */
+#define GEO_ENABLE            1
+#define GEO_NMEA_INJECT       0   /* 测试构建：UART0 命令行喂 NMEA 样本（P1 验收用，生产必须 0） */
 
 #endif /* APP_CONFIG_H */

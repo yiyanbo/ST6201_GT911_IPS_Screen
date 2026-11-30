@@ -14,6 +14,8 @@
 #include "app_config.h"
 #include "unlock_service.h"
 #include "ota_service.h"
+#include "geo_fence.h"
+#include "gnss_atgm336h.h"
 
 #define UNLOCK_PORT         9911
 #define UNLOCK_TASK_STACK   4096
@@ -33,7 +35,9 @@
 #define FAIL_COOL_MS        30000    /* 冷却时长 */
 
 enum { P_HELLO = 1, P_CHALLENGE = 2, P_RESPONSE = 3, P_RESULT = 4,
-       P_OTA_CHECK = 5 };            /* P4-B：外部立即检查升级（无认证 + 限速） */
+       P_OTA_CHECK = 5,            /* P4-B：外部立即检查升级（无认证 + 限速） */
+       P_GEO_CMD = 6,              /* P7：防丢设防/撤防（无认证 + 限速） */
+       P_NMEA = 7 };               /* P7：NMEA 注入（仅 GEO_NMEA_INJECT=1 编译） */
 
 #define OTA_CHECK_MIN_MS    10000    /* 触发限速：≥10s 一次 */
 /* 结果码 UNLOCK_RES_* 统一定义在 unlock_service.h（原名 ULK_*：
@@ -248,6 +252,50 @@ static void handle_ota_check(const struct sockaddr_in *dst)
     send_result(dst, UNLOCK_RES_OK);
 }
 
+/** GEO_CMD → 设防/撤防（payload[0]：1=设防 0=撤防；无认证 + 1s 限速）。
+ * 局域网开发用入口，与 OTA_CHECK 同等信任级别；正式产品应走带认证通道。 */
+static void handle_geo_cmd(const uint8_t *buf, int len,
+                           const struct sockaddr_in *dst)
+{
+    static int64_t last_ms = -(int64_t)1000;    /* 首次必放行 */
+    int64_t now = esp_timer_get_time() / 1000;
+    if (now - last_ms < 1000) {
+        send_result(dst, UNLOCK_RES_RATE);
+        return;
+    }
+    if (len < MAGIC_LEN + 2 + 1) {
+        return;
+    }
+    last_ms = now;
+
+    uint8_t     cmd = buf[MAGIC_LEN + 2];
+    esp_err_t   err = (cmd == 1) ? geo_fence_arm() : geo_fence_disarm();
+    printf("[UNLOCK] GEO %s（来自 %s:%d）-> %s\n",
+           cmd == 1 ? "设防" : "撤防",
+           inet_ntoa(dst->sin_addr), (int)ntohs(dst->sin_port),
+           err == ESP_OK ? "OK" : esp_err_to_name(err));
+    send_result(dst, err == ESP_OK ? UNLOCK_RES_OK : UNLOCK_RES_FAIL);
+}
+
+#if GEO_NMEA_INJECT
+/** NMEA → 注入测试语句（payload = '$' 开头的完整语句；P1 室内验收专用）。
+ * 仅在 GEO_NMEA_INJECT=1 的测试构建里编译，生产构建该报文走静默丢弃。 */
+static void handle_nmea(const uint8_t *buf, int len)
+{
+    if (len < MAGIC_LEN + 2 + 8 || len > MAGIC_LEN + 2 + 120) {
+        return;                     /* 太短没有意义，太长超出语句缓冲 */
+    }
+    char line[128];
+    int  n = len - (MAGIC_LEN + 2);
+    memcpy(line, buf + MAGIC_LEN + 2, n);
+    line[n] = '\0';
+    if (line[0] != '$') {
+        return;
+    }
+    gnss_inject_nmea(line);
+}
+#endif /* GEO_NMEA_INJECT */
+
 static void unlock_task(void *arg)
 {
     (void)arg;
@@ -306,6 +354,12 @@ static void unlock_task(void *arg)
             handle_response(rx, len, &src);
         } else if (type == P_OTA_CHECK) {
             handle_ota_check(&src);
+        } else if (type == P_GEO_CMD) {
+            handle_geo_cmd(rx, len, &src);
+#if GEO_NMEA_INJECT
+        } else if (type == P_NMEA) {
+            handle_nmea(rx, len);
+#endif
         }
         /* 其它 type 静默丢弃 */
     }

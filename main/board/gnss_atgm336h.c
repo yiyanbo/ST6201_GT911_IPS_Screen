@@ -20,8 +20,10 @@
 #include <sys/time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/queue.h"
 #include "driver/uart.h"
 #include "esp_timer.h"
+#include "app_config.h"
 #include "board_pins.h"
 #include "nmea_parser.h"
 #include "time_service.h"
@@ -45,6 +47,9 @@ typedef struct {
     int    gsa_fix;          /* GSA 字段2：1=未定位 2=2D 3=3D */
     bool   rmc_valid;        /* RMC 字段2：A=有效 V=无效 */
     double lat, lon, alt;
+    float  hdop;             /* GGA 字段8：水平精度因子 */
+    float  speed_mps;        /* RMC 字段7：速度（节 ×0.514444 转 m/s） */
+    float  course_deg;       /* RMC 字段8：地面航向，度真北 */
     bool   has_gga, has_rmc;
 
     /* UTC 时间：时间与日期来自不同语句（GGA 只有时间，RMC/ZDA 两者都有），
@@ -82,6 +87,9 @@ static void publish_fix(void)
     s_pub.lat          = s_nav.lat;
     s_pub.lon          = s_nav.lon;
     s_pub.alt          = (float)s_nav.alt;
+    s_pub.hdop         = s_nav.hdop;
+    s_pub.speed_mps    = s_nav.speed_mps;
+    s_pub.course_deg   = s_nav.course_deg;
     s_pub.time_valid   = s_nav.has_time && s_nav.has_date;
     s_pub.utc_year     = s_nav.t_year;
     s_pub.utc_mon      = s_nav.t_mon;
@@ -136,6 +144,9 @@ static void parse_line(char *line)
         if (s.count > 9) {
             s_nav.fix_quality = atoi(s.field[6]);
             s_nav.sats_used   = atoi(s.field[7]);
+            if (s.count > 8 && s.field[8][0]) {
+                s_nav.hdop = atof(s.field[8]);   /* P7 G-03 采纳门限用 */
+            }
             double v;
             if (s.field[2][0] && nmea_to_deg(s.field[2], s.field[3], &v)) {
                 s_nav.lat = v;
@@ -158,6 +169,15 @@ static void parse_line(char *line)
         s_nav.has_rmc = true;
         if (s.count > 2) {
             s_nav.rmc_valid = (s.field[2][0] == 'A');
+        }
+        /* 字段7：速度（节，×0.514444 转 m/s，勿直接塞）；字段8：航向真北 */
+        if (s.count > 8) {
+            if (s.field[7][0]) {
+                s_nav.speed_mps = atof(s.field[7]) * 0.514444f;
+            }
+            if (s.field[8][0]) {
+                s_nav.course_deg = atof(s.field[8]);
+            }
         }
         /* 字段1：UTC 时间；字段9：日期 ddmmyy */
         if (s.count > 1 &&
@@ -263,6 +283,27 @@ static void parse_line(char *line)
     }
 }
 
+#if GEO_NMEA_INJECT
+/* ---- 测试注入（P1 防丢室内验收专用）----
+ * UDP 收到的 NMEA 语句经队列转投 gnss 任务上下文再 parse_line：
+ * parse_line 对 s_nav 是单写者假设（原本只有 UART 任务写），
+ * 跨任务直调会有并发写竞争，所以入队换上下文，顺带天然限流。 */
+#define INJ_LINE_LEN   128
+#define INJ_QUEUE_DEPTH 8
+static QueueHandle_t s_inj_q;
+
+void gnss_inject_nmea(const char *line)
+{
+    if (s_inj_q == NULL || line == NULL || line[0] != '$') {
+        return;
+    }
+    char copy[INJ_LINE_LEN];
+    strncpy(copy, line, sizeof(copy) - 1);
+    copy[sizeof(copy) - 1] = '\0';
+    (void)xQueueSend(s_inj_q, copy, 0);     /* 满则丢弃：测试流 1Hz 不会满 */
+}
+#endif /* GEO_NMEA_INJECT */
+
 static void gnss_task(void *arg)
 {
     static char line[128];
@@ -304,6 +345,15 @@ static void gnss_task(void *arg)
                 }
             }
         }
+
+#if GEO_NMEA_INJECT
+        /* 注入语句排水：换到本任务上下文解析（见 s_inj_q 注释） */
+        char inj[INJ_LINE_LEN];
+        while (s_inj_q != NULL && xQueueReceive(s_inj_q, inj, 0) == pdTRUE) {
+            printf("[GNSS] INJ %s\n", inj);
+            parse_line(inj);
+        }
+#endif
 
         int64_t now = esp_timer_get_time();
 
@@ -389,6 +439,12 @@ esp_err_t gnss_init(void)
 
 esp_err_t gnss_start(void)
 {
+#if GEO_NMEA_INJECT
+    s_inj_q = xQueueCreate(INJ_QUEUE_DEPTH, INJ_LINE_LEN);
+    if (s_inj_q == NULL) {
+        printf("[GNSS] 注入队列创建失败（注入功能停用，接收链不受影响）\n");
+    }
+#endif
     BaseType_t ok = xTaskCreatePinnedToCore(gnss_task, "gnss", GNSS_STACK,
                                             NULL, GNSS_PRIO, NULL, 0);
     return (ok == pdPASS) ? ESP_OK : ESP_ERR_NO_MEM;

@@ -33,6 +33,8 @@
 #include "icm42670.h"
 #include "board_pins.h"
 #include "attitude.h"
+#include "gnss_atgm336h.h"      /* P7：板级 fix 快照（L2，只读） */
+#include "geo_fence.h"          /* P7：L3 防丢状态机（feed 传值，不反调 L2） */
 #include "tasks_boot.h"
 
 /* ---- 设计参数（06§1.1/1.6） ---- */
@@ -333,18 +335,66 @@ static void tsk_touchui(void *arg)
 }
 
 /* ================= tskGnss：定位解析（逻辑优先级 4） =================
- * P0：占位骨架（旧 gnss 任务继续服务）；P3 迁 NMEA 校验链 + geofence 预判 */
+ * P7：真实数据链上线——1Hz 拉板级快照 → 转 L3 geo_fix_t 喂防丢状态机，
+ * 并覆盖式发布 48B ipc_gnss_fix_t 到 q_gnss_fix（UI 数据源）。
+ * 旧 gnss 接收任务（gnss_atgm336h 自带）继续负责 UART 收包与解析。 */
 static void tsk_gnss(void *arg)
 {
     (void)arg;
 #if TASK_STACK_PROBE
     int64_t next_wm = 0;
 #endif
+    ipc_bus_t *ipc = ipc_bus();
 
-    printf("[GNS ] skeleton up prio=%d (不绑核, 旧 gnss 任务仍在服务)\n",
+#if GEO_ENABLE
+    /* geo_fence_init：读 NVS 恢复设防意图。ipc_bus_init 在任务创建前已就绪 */
+    if (geo_fence_init() == ESP_OK) {
+        printf("[GNS ] geo_fence ready (radius=%.0fm, sats>=%d hdop<=%.1f)\n",
+               geo_fence_radius_m(), GEO_SATS_MIN, (double)GEO_HDOP_MAX);
+    } else {
+        printf("[GNS ] geo_fence init FAIL（防丢功能停用，定位链继续）\n");
+    }
+#endif
+
+    printf("[GNS ] link up prio=%d 1Hz (旧 gnss 任务仍负责 UART 收包)\n",
            T_GNSS_PRIO);
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(1000));
+#if GEO_ENABLE
+        gnss_fix_t fix;
+        gnss_get_fix(&fix);
+        geo_fix_t gf = {
+            .has_fix   = fix.fix_valid,
+            .lat       = fix.lat,
+            .lon       = fix.lon,
+            .sats      = fix.sats_used,
+            .hdop      = fix.hdop,
+            .speed_mps = fix.speed_mps,
+            .ts_ms     = (uint32_t)(esp_timer_get_time() / 1000ULL),
+        };
+        geo_fence_feed(&gf);
+
+        /* 48B IPC 契约（06§2.1）：q_gnss_fix 深度 1 覆盖式，只作 UI 数据源，
+         * 不作状态机输入（状态机走 feed 传值，分层纪律）。 */
+        if (ipc != NULL && ipc->q_gnss_fix != NULL) {
+            ipc_gnss_fix_t q = { 0 };
+            q.lat        = fix.lat;
+            q.lon        = fix.lon;
+            q.alt_m      = fix.alt;
+            q.speed_mps  = fix.speed_mps;
+            q.course_deg = fix.course_deg;
+            q.sats       = (uint8_t)fix.sats_used;
+            q.fix        = fix.fix_valid ? 3 : 0;   /* 板级无 2D/3D 区分，有效即 3 */
+            q.month      = (uint8_t)fix.utc_mon;
+            q.day        = (uint8_t)fix.utc_day;
+            q.hour       = (uint8_t)fix.utc_hour;
+            q.min        = (uint8_t)fix.utc_min;
+            q.sec        = (uint8_t)fix.utc_sec;
+            q.year       = (uint16_t)fix.utc_year;
+            q.ts_ms      = gf.ts_ms;
+            (void)xQueueOverwrite(ipc->q_gnss_fix, &q);
+        }
+#endif
 #if TASK_STACK_PROBE
         int64_t now = esp_timer_get_time() / 1000;
         if (now >= next_wm) {
@@ -363,7 +413,6 @@ static void tsk_comm(void *arg)
     (void)arg;
     ipc_bus_t *ipc = ipc_bus();
     ipc_nvs_write_t nv;
-    ipc_ota_state_t ot;
 #if TASK_STACK_PROBE
     int64_t next_wm = 0;
 #endif
@@ -374,9 +423,10 @@ static void tsk_comm(void *arg)
         if (xQueueReceive(ipc->q_nvs_write, &nv, pdMS_TO_TICKS(100)) == pdTRUE) {
             printf("[COMM] nvs wr key=%" PRIu32 " (P4 实现)\n", nv.key);
         }
-        if (xQueueReceive(ipc->q_ota_state, &ot, 0) == pdTRUE) {
-            printf("[COMM] ota state=%" PRIu32 " (P4 实现)\n", ot.state);
-        }
+        /* q_ota_state 不在此消费：q_ota_state 唯一消费者是 app_ota_ui，
+         * 这里若 xQueueReceive 会与 UI 抢消息（1.0.19 实测：NOWIFI/UPTODATE
+         * 横幅被 COMM 偷走打印后丢弃，UI 永远收不到）。状态打印改由
+         * ota_service.publish() 自带。 */
 #if TASK_STACK_PROBE
         int64_t now = esp_timer_get_time() / 1000;
         if (now >= next_wm) {

@@ -30,6 +30,10 @@ managed_components/
 # 关键：.workbuddy/keys/ 含 OTA CA 私钥，泄露即可伪造固件，绝不可入库
 .workbuddy/
 
+# --- 云端 OTA 托管（cloudrun/ota-server）：dist/ 为签名产物，每次发版都变 ---
+# 签名 bin 由本机 ota_server.py sign 生成后复制上去，不入库；server.py/Dockerfile 入库
+cloudrun/**/dist/
+
 # --- 串口/构建日志 ---
 *.log
 boot_*.txt

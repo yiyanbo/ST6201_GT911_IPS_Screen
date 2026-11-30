@@ -38,6 +38,11 @@ typedef enum {
     OTA_ST_VALID,               /* 自检通过，正常服役 */
     OTA_ST_FAILED,              /* 本轮失败，退避等重试 */
     OTA_ST_BLOCKED,             /* 连续失败 ≥3，停自动升级（USB 刷机解锁） */
+    OTA_ST_UPTODATE,            /* 手动检查完无更新（q_ota_state 深度1覆盖写，
+                                   CHECK→IDLE 背靠背会被覆盖丢 CHECK，UI 收不到
+                                   「检查发生过」——1.0.17 实测踩坑，改专用状态） */
+    OTA_ST_NOWIFI,              /* 手动触发但 WiFi 未连（1.0.18 实测踩坑：
+                                   此前该路径完全静默，连点无任何反馈） */
 } ota_state_t;
 
 /* 错误码（#34 错误码枚举；经 qOtaState.error 上报 UI） */

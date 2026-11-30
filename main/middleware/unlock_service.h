@@ -56,6 +56,7 @@ enum {
     UNLOCK_RES_BAD_MAC = 2,
     UNLOCK_RES_REPLAY  = 3,
     UNLOCK_RES_RATE    = 4,
+    UNLOCK_RES_FAIL    = 5,     /* 通用失败（如 GEO 设防/撤防 NVS 写失败） */
 };
 
 /**

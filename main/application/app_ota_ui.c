@@ -83,6 +83,9 @@ static void ui_timer_cb(lv_timer_t *t)
         ota_state_t st = (ota_state_t)m.state;
 
         switch (st) {
+        case OTA_ST_CHECK:
+            page_show(false);
+            break;
         case OTA_ST_DOWNLOADING:
         case OTA_ST_VERIFYING:
         case OTA_ST_PENDING_REBOOT: {
@@ -96,6 +99,15 @@ static void ui_timer_cb(lv_timer_t *t)
         }
         case OTA_ST_TRIAL:
             page_show(false);
+            break;
+        case OTA_ST_IDLE:
+            page_show(false);
+            break;
+        case OTA_ST_UPTODATE:
+            /* 手动检查完无更新：服务端专用状态，单条消息自带语义，
+             * 不依赖 UI 抓到瞬态 CHECK（深度1覆盖写会丢） */
+            page_show(false);
+            banner_show("已是最新版本", LV_PALETTE_GREEN);
             break;
         case OTA_ST_VALID:
             page_show(false);
@@ -112,6 +124,10 @@ static void ui_timer_cb(lv_timer_t *t)
                          (unsigned)m.error);
                 banner_show(txt, LV_PALETTE_ORANGE);
             }
+            break;
+        case OTA_ST_NOWIFI:
+            page_show(false);
+            banner_show("WiFi 未连接，无法检查升级", LV_PALETTE_ORANGE);
             break;
         case OTA_ST_BLOCKED:
             page_show(false);
