@@ -202,7 +202,7 @@
 /* ---------- P7 G 域定位防丢（2026-11-30，方案见 G域防丢实现方案.md） ----------
  * geo_fence（L3）三级状态机 + tskGnss 喂数据链。0 = 完全退回接线前行为。 */
 #define GEO_ENABLE            1
-#define GEO_NMEA_INJECT       0   /* 测试构建：UART0 命令行喂 NMEA 样本（P1 验收用，生产必须 0） */
+#define GEO_NMEA_INJECT       0   /* 生产构建：UDP:9911 P_NMEA 注入关闭（P1 精确控次已验收，测试期置 1） */
 
 /* ---------- P1 验收遥测回传（2026-11-30，测试期） ----------
  * 设备连上手机热点后，周期把一手状态快照 POST 到云端 /telemetry，
