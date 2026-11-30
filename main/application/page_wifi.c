@@ -191,6 +191,14 @@ static void page_update(void)
         return;
     }
 
+    /* ★ 列表填充与"是否连着 WiFi"解耦：扫描完成就填一次。
+     * 不能放在下面"已连接 return"之后——设备连着热点时 wifi_connected()
+     * 恒真会提前 return，跳过填表；点"重新扫描"清屏后列表就一直空，
+     * 只能重进页面（page_build 里 fill_rows）才恢复。 */
+    if (radio_service_scan_state() == RADIO_SCAN_DONE && !s_filled) {
+        fill_rows();
+    }
+
     char ssid[WIFI_CFG_SSID_MAX];
     if (radio_service_wifi_connected() &&
         radio_service_saved_ssid(ssid, sizeof(ssid))) {
@@ -205,9 +213,6 @@ static void page_update(void)
         set_text_if_changed(s_status, "正在扫描…");
         break;
     case RADIO_SCAN_DONE:
-        if (!s_filled) {
-            fill_rows();
-        }
         set_text_if_changed(s_status,
                             (s_ap_n > 0) ? "点网络名连接" : "未发现网络，请重扫");
         break;
