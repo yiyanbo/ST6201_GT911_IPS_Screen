@@ -64,6 +64,7 @@ static bool           s_base_ready;      /* NVS + netif + event loop 已就绪 *
 static esp_netif_t   *s_wifi_netif;
 static bool           s_wifi_connect_wanted;   /* 用户意图：想连 AP（关 WiFi 时置否） */
 static bool           s_evt_registered;
+static int            s_reconnect_fail;        /* 连续断线次数：指数退避用，拿到 IP/主动连接清零 */
 
 /* ---- 双开兜底交替（2026-11-27：解锁走 WiFi、蓝牙兜底） ----
  * 硬约束：内部堆只够一个射频全功能运行。两个都"想要"时由 radio 任务
@@ -102,6 +103,18 @@ static void reconnect_cb(void *arg)
     }
 }
 
+/** 重连退避：1s→2s→4s→8s→16s→30s 封顶。
+ * 失效凭证（如离开现场的旧热点）不再每 1s 疯狂重连刷日志/占射频，
+ * 同时给 WiFi 扫描让出 STA idle 窗口。 */
+static int reconnect_backoff_ms(void)
+{
+    int ms = 1000;
+    for (int i = 1; i < s_reconnect_fail && ms < 30000; i++) {
+        ms <<= 1;
+    }
+    return (ms > 30000) ? 30000 : ms;
+}
+
 static void wifi_event_handler(void *arg, esp_event_base_t base,
                                int32_t id, void *data)
 {
@@ -117,14 +130,17 @@ static void wifi_event_handler(void *arg, esp_event_base_t base,
             int reason = ev ? ev->reason : -1;
             s_wifi_got_ip = false;
             if (s_wifi_connect_wanted && s_reconnect_timer) {
-                /* 事件回调里不能 vTaskDelay，用一次性定时器异步重连，
-                 * 顺便避免密码错误时疯狂刷日志烧 CPU */
-                printf("[WIFI] 断开 reason=%d%s，1s 后重连\n", reason,
+                /* 事件回调里不能 vTaskDelay，用一次性定时器异步重连；
+                 * 退避避免密码错误/旧热点失效时疯狂刷日志烧 CPU。 */
+                s_reconnect_fail++;
+                int delay_ms = reconnect_backoff_ms();
+                printf("[WIFI] 断开 reason=%d%s，%dms 后重连（第%d次）\n", reason,
                        (reason == 15 || reason == 204)
                        ? "（四次握手超时=密码或加密类型不匹配，不是信号问题）"
-                       : "");
+                       : "",
+                       delay_ms, s_reconnect_fail);
                 esp_timer_stop(s_reconnect_timer);
-                esp_timer_start_once(s_reconnect_timer, 1000 * 1000);
+                esp_timer_start_once(s_reconnect_timer, (int64_t)delay_ms * 1000);
             } else {
                 printf("[WIFI] 断开 reason=%d\n", reason);
             }
@@ -132,6 +148,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base,
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *ev = (ip_event_got_ip_t *)data;
         s_wifi_got_ip = true;
+        s_reconnect_fail = 0;             /* 连上即清零退避 */
         printf("[WIFI] 拿到 IP " IPSTR "，启动 SNTP\n", IP2STR(&ev->ip_info.ip));
         sntp_client_start();
     }
@@ -295,6 +312,7 @@ static esp_err_t wifi_apply_config(const char *ssid, const char *pass)
     }
 
     s_wifi_connect_wanted = true;
+    s_reconnect_fail = 0;             /* 主动应用凭证：退避从头 */
     err = esp_wifi_connect();
     if (err != ESP_OK) {
         printf("[WIFI] connect FAILED: %s\n", esp_err_to_name(err));
@@ -350,6 +368,7 @@ static esp_err_t wifi_off(void)
 {
     /* 先掐"想连"的意图，否则下面的 disconnect 会触发 handler 再排队重连 */
     s_wifi_connect_wanted = false;
+    s_reconnect_fail = 0;
     if (s_reconnect_timer) {
         esp_timer_stop(s_reconnect_timer);
     }
@@ -406,6 +425,8 @@ static void ap_insert(const char *ssid, int8_t rssi, bool secure)
 static esp_err_t wifi_scan_do(void)
 {
     s_scan_state = RADIO_SCAN_RUNNING;
+    esp_err_t ret = ESP_OK;
+    uint16_t num = 0;                     /* 提前声明：避免 goto resume 跳过初始化 */
 
     /* 扫描要开 WiFi 射频：蓝牙先让位（堆只够一个）。
      * 兜底意图挂起，之后用户可再手动打开蓝牙。 */
@@ -427,15 +448,33 @@ static esp_err_t wifi_scan_do(void)
         s_req[RADIO_WIFI] = true;
     }
 
+    /* ★ 扫描前清场：修复"自动连接/失效凭证重连与扫描抢 STA 状态机"。
+     * 失效凭证让 STA 长期卡在 connecting（reason=201 每 1s 重连），
+     * esp_wifi_scan_start 要么 ESP_ERR_WIFI_STATE（STA is connecting），
+     * 要么在 connecting 干扰下扫到 0 个 AP —— 实测关掉 WiFi 开关即可扫到。
+     * 做法（等效用户关开关）：先掐连接意图 → 停重连定时器 → disconnect，
+     * 让 STA 回 idle 再扫；扫完按原意图恢复连接。
+     * 只针对"想连但没拿到 IP"的情况；已连着 IP 时不打断现有连接。 */
+    bool resume_connect = s_wifi_connect_wanted && !s_wifi_got_ip;
+    if (resume_connect) {
+        s_wifi_connect_wanted = false;    /* 关键：先掐意图，DISCONNECTED 才不会重排重连 */
+        if (s_reconnect_timer) {
+            esp_timer_stop(s_reconnect_timer);
+        }
+        esp_wifi_disconnect();
+        vTaskDelay(pdMS_TO_TICKS(150));   /* 等 disconnect 落地、STA 进 idle */
+        printf("[WIFI] 扫描前暂停自动连接（让 STA 回 idle）\n");
+    }
+
     wifi_scan_config_t sc = { 0 };        /* 全信道、全类型、主动扫描 */
     esp_err_t err = esp_wifi_scan_start(&sc, true);   /* true = 阻塞到扫描结束 */
     if (err != ESP_OK) {
         printf("[WIFI] scan_start FAILED: %s\n", esp_err_to_name(err));
         s_scan_state = RADIO_SCAN_ERROR;
-        return err;
+        ret = err;
+        goto resume;
     }
 
-    uint16_t num = 0;
     esp_wifi_scan_get_ap_num(&num);
     s_ap_n = 0;
 
@@ -447,7 +486,8 @@ static esp_err_t wifi_scan_do(void)
         if (!rec) {
             printf("[WIFI] scan: 内存不足\n");
             s_scan_state = RADIO_SCAN_ERROR;
-            return ESP_ERR_NO_MEM;
+            ret = ESP_ERR_NO_MEM;
+            goto resume;
         }
         uint16_t got = num;
         if (esp_wifi_scan_get_ap_records(&got, rec) == ESP_OK) {
@@ -469,7 +509,16 @@ static esp_err_t wifi_scan_do(void)
     }
 
     s_scan_state = RADIO_SCAN_DONE;
-    return ESP_OK;
+
+resume:
+    /* 扫完恢复连接（若扫描前是想连但没拿到 IP 的） */
+    if (resume_connect) {
+        s_wifi_connect_wanted = true;
+        s_reconnect_fail      = 0;        /* 新一次连接尝试，退避从头 */
+        esp_err_t e = esp_wifi_connect();
+        printf("[WIFI] 扫描后恢复连接 %s\n", (e == ESP_OK) ? "已发起" : "FAILED");
+    }
+    return ret;
 }
 
 static esp_err_t wifi_apply_do(const char *ssid, const char *pass)
